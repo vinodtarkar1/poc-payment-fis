@@ -1,0 +1,36 @@
+%% POC Payment FIS - Sequence Diagrams
+%% Render at https://mermaid.live or any Mermaid-compatible viewer
+
+%% ─────────────────────────────────────────────
+%% 2. Request Sequence - Both Flows
+%% ─────────────────────────────────────────────
+
+sequenceDiagram
+    participant C as Client
+    participant PL as Payment Lambda
+    participant TL as Token Lambda
+    participant MB as Mock Backend
+
+    C->>PL: POST /dev/payment<br/>{ paymentData, encryption }
+
+    alt encryption = true
+        PL->>TL: POST /dev/token<br/>{ paymentData }
+        TL->>MB: POST /oauth/token<br/>{ client_id, client_secret }
+        MB-->>TL: { access_token }
+        TL->>TL: JOSE SignJWT(paymentData, HS256, 1h)
+        TL->>MB: POST /resources/payment<br/>Authorization: Bearer token<br/>{ encryptedPayload }
+        MB->>MB: jwtVerify Bearer token
+        MB->>MB: JOSE jwtVerify encryptedPayload
+        MB->>MB: processPayment(decryptedData)
+        MB-->>TL: { transactionId, status, encrypted: true }
+        TL-->>PL: { success, result }
+    else encryption = false
+        PL->>MB: POST /oauth/token<br/>{ client_id, client_secret }
+        MB-->>PL: { access_token }
+        PL->>MB: POST /resources/payment<br/>Authorization: Bearer token<br/>{ plain paymentData }
+        MB->>MB: jwtVerify Bearer token
+        MB->>MB: processPayment(paymentData)
+        MB-->>PL: { transactionId, status, encrypted: false }
+    end
+
+    PL-->>C: { success, encryption, result, requestId }

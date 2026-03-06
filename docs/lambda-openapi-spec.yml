@@ -1,0 +1,481 @@
+openapi: 3.0.0
+
+info:
+  title: Payment Lambda API - FIS Compliant
+  version: 2.0.0
+  description: |
+    FIS-compliant payment processing API with TypeScript, Zod validation and JOSE encryption.
+    
+    ## Features
+    - **Dual Flow**: Encryption enabled/disabled payment processing
+    - **JOSE Encryption**: HS256 signing for sensitive data
+    - **OAuth 2.0**: Client credentials grant
+    - **FIS Error Standards**: 4-tier error response (400, 422, 503, 401)
+    
+    ## Flow
+    - `encryption: true` → Token Lambda → JOSE encrypt → Mock Backend
+    - `encryption: false` → OAuth Token → Mock Backend directly
+    
+  contact:
+    name: API Support Team
+    email: support@example.com
+  license:
+    name: ISC
+
+servers:
+  - url: http://localhost:3000/dev
+    description: Local Development (Serverless Offline)
+  - url: https://api-dev.example.com
+    description: Development Environment
+  - url: https://api.example.com
+    description: Production Environment
+
+tags:
+  - name: Payment
+    description: Payment processing endpoints
+  - name: Token
+    description: JOSE encryption and token management
+  - name: Health
+    description: Service health checks
+
+# ═══════════════════════════════════════════════════════════
+# ENDPOINTS
+# ═══════════════════════════════════════════════════════════
+
+paths:
+
+  # ─────────────────────────────────────────────────────────
+  # Payment Lambda
+  # ─────────────────────────────────────────────────────────
+  /payment:
+    post:
+      tags:
+        - Payment
+      summary: Process Payment
+      description: |
+        Main payment processing endpoint with encryption control.
+        
+        **Encryption Flow:**
+        - `encryption: true` → Calls Token Lambda → JOSE signs data → Sends to backend
+        - `encryption: false` → Gets OAuth token → Sends plain data to backend
+        
+        **FIS Error Codes:**
+        - 400 → API Validation Error (invalid fields)
+        - 422 → System Validation Error (business rules)
+        - 503 → Technical Error (service unavailable)
+        - 401 → Authentication Error (token issues)
+        
+      operationId: processPayment
+      
+      requestBody:
+        required: true
+        description: Payment request with encryption flag
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentRequest'
+            examples:
+              with_encryption:
+                summary: Payment with JOSE Encryption
+                description: Data will be encrypted before sending to backend
+                value:
+                  encryption: true
+                  paymentData:
+                    amount: 5000
+                    currency: INR
+                    userId: user123
+                    orderId: ORD-2024-001
+                    
+              without_encryption:
+                summary: Payment without Encryption
+                description: Data sent as plain text to backend
+                value:
+                  encryption: false
+                  paymentData:
+                    amount: 10000
+                    currency: USD
+                    userId: user456
+                    orderId: ORD-2024-002
+                    
+              invalid_request:
+                summary: Invalid Request (Validation Error)
+                description: Example of validation errors
+                value:
+                  encryption: "yes"
+                  paymentData:
+                    amount: -500
+                    currency: INRR
+                    userId: ""
+      
+      responses:
+        '200':
+          description: Payment processed successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentResponse'
+              examples:
+                success_encrypted:
+                  summary: Success with Encryption
+                  value:
+                    success: true
+                    encryption: true
+                    result:
+                      success: true
+                      message: "Payment processed with JOSE encryption"
+                      result:
+                        success: true
+                        transactionId: "TXN-1708123456789-342"
+                        status: "PROCESSED"
+                        encrypted: true
+                        paymentData:
+                          amount: 5000
+                          currency: INR
+                          userId: user123
+                        processedAt: "2026-02-24T10:30:00.000Z"
+                        mockBackend: true
+                    requestId: "abc-123-def-456"
+                    
+                success_plain:
+                  summary: Success without Encryption
+                  value:
+                    success: true
+                    encryption: false
+                    result:
+                      success: true
+                      transactionId: "TXN-1708123456789-567"
+                      status: "PROCESSED"
+                      encrypted: false
+                      paymentData:
+                        amount: 10000
+                        currency: USD
+                        userId: user456
+                      processedAt: "2026-02-24T10:35:00.000Z"
+                      mockBackend: true
+                    requestId: "xyz-789-abc-012"
+        
+        '400':
+          description: API Validation Error - Invalid or missing fields
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FISErrorResponse'
+              example:
+                type: "urn:doneplatform:doneb:error:api-validation"
+                title: "API - PositivePayIssues - Validation failed"
+                status: 400
+                details:
+                  - code: "DONEB-01001"
+                    message: "Amount must be positive"
+                    field: "paymentData.amount"
+                  - code: "DONEB-02001"
+                    message: "Currency must be 3 characters (e.g., INR, USD)"
+                    field: "paymentData.currency"
+                  - code: "DONEB-03001"
+                    message: "User ID is required"
+                    field: "paymentData.userId"
+                instance: "/dev/payment"
+        
+        '422':
+          description: System Validation Error - Business rule failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FISErrorResponse'
+              example:
+                type: "urn:doneplatform:doneb:error:system-validation"
+                title: "API - PositivePayIssues - Host validation failed"
+                status: 422
+                details:
+                  - code: "SYS-00902"
+                    message: "MBP E0421: Account is frozen"
+                instance: "/dev/payment/downstream"
+        
+        '503':
+          description: Technical Error - Downstream service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FISErrorResponse'
+              example:
+                type: "urn:doneplatform:doneb:error:technical"
+                title: "API - PositivePayIssues - Downstream service unavailable"
+                status: 503
+                details:
+                  - code: "DONEB-80020"
+                    message: "Failed to connect to backend service"
+                instance: "/dev/payment/downstream"
+        
+        '401':
+          description: Authentication Error - Token expired or invalid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FISErrorResponse'
+              example:
+                type: "urn:doneplatform:doneb:error:authentication"
+                title: "API - PositivePayIssues - Authentication failed"
+                status: 401
+                details:
+                  - code: "AUTH-40101"
+                    message: "Token expired"
+                instance: "/dev/payment"
+
+  # ─────────────────────────────────────────────────────────
+  # Token Lambda
+  # ─────────────────────────────────────────────────────────
+  /token:
+    post:
+      tags:
+        - Token
+      summary: Process Payment with JOSE Encryption
+      description: |
+        Internal lambda called by Payment Lambda when `encryption: true`.
+        
+        **Process:**
+        1. Fetches OAuth token from backend
+        2. Signs payment data using JOSE (HS256)
+        3. Sends encrypted payload to backend
+        4. Returns processed result
+        
+        **Note:** This is typically called internally by Payment Lambda, not directly by clients.
+        
+      operationId: processToken
+      
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TokenRequest'
+            example:
+              paymentData:
+                amount: 5000
+                currency: INR
+                userId: user123
+                orderId: ORD-2024-001
+      
+      responses:
+        '200':
+          description: Payment processed with JOSE encryption
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+              example:
+                success: true
+                message: "Payment processed with JOSE encryption"
+                result:
+                  success: true
+                  transactionId: "TXN-1708123456789-890"
+                  status: "PROCESSED"
+                  encrypted: true
+                  paymentData:
+                    amount: 5000
+                    currency: INR
+                    userId: user123
+                  processedAt: "2026-02-24T11:00:00.000Z"
+                  mockBackend: true
+                requestId: "token-req-123"
+        
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FISErrorResponse'
+        
+        '503':
+          description: Service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FISErrorResponse'
+
+# ═══════════════════════════════════════════════════════════
+# COMPONENTS
+# ═══════════════════════════════════════════════════════════
+
+components:
+  
+  schemas:
+  
+    # ─────────────────────────────────────────────────────
+    # Request/Response Models
+    # ─────────────────────────────────────────────────────
+    
+    PaymentData:
+      type: object
+      required:
+        - amount
+        - currency
+        - userId
+      properties:
+        amount:
+          type: number
+          format: double
+          description: Payment amount (must be positive)
+          example: 5000
+          minimum: 1
+        currency:
+          type: string
+          description: 3-character currency code (ISO 4217)
+          example: INR
+          pattern: '^[A-Z]{3}$'
+          minLength: 3
+          maxLength: 3
+        userId:
+          type: string
+          description: Unique user identifier
+          example: user123
+          minLength: 1
+          maxLength: 50
+        orderId:
+          type: string
+          description: Optional order identifier
+          example: ORD-2024-001
+          maxLength: 50
+    
+    PaymentRequest:
+      type: object
+      required:
+        - encryption
+        - paymentData
+      properties:
+        encryption:
+          type: boolean
+          description: |
+            Enable JOSE encryption for payment data
+            - true: Data encrypted via Token Lambda
+            - false: Data sent as plain text
+          example: true
+        paymentData:
+          $ref: '#/components/schemas/PaymentData'
+    
+    PaymentResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          description: Operation success status
+          example: true
+        encryption:
+          type: boolean
+          description: Whether encryption was used
+          example: true
+        result:
+          type: object
+          description: Backend processing result
+          properties:
+            success:
+              type: boolean
+            transactionId:
+              type: string
+            status:
+              type: string
+              enum: [PROCESSED, PENDING, FAILED]
+            encrypted:
+              type: boolean
+            paymentData:
+              $ref: '#/components/schemas/PaymentData'
+            processedAt:
+              type: string
+              format: date-time
+            mockBackend:
+              type: boolean
+        requestId:
+          type: string
+          description: AWS Lambda request ID for tracking
+          example: abc-123-def-456
+    
+    TokenRequest:
+      type: object
+      required:
+        - paymentData
+      properties:
+        paymentData:
+          $ref: '#/components/schemas/PaymentData'
+    
+    TokenResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: "Payment processed with JOSE encryption"
+        result:
+          type: object
+          description: Backend processing result
+        requestId:
+          type: string
+          description: AWS Lambda request ID
+    
+    # ─────────────────────────────────────────────────────
+    # FIS Error Models
+    # ─────────────────────────────────────────────────────
+    
+    FISErrorDetail:
+      type: object
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: string
+          description: Unique error code for tracking
+          example: DONEB-01001
+        message:
+          type: string
+          description: Human-readable error message
+          example: "Amount must be positive"
+        field:
+          type: string
+          description: Field path where error occurred (for validation errors)
+          example: "paymentData.amount"
+    
+    FISErrorResponse:
+      type: object
+      required:
+        - type
+        - title
+        - status
+        - details
+        - instance
+      properties:
+        type:
+          type: string
+          description: URN identifying the error category
+          enum:
+            - "urn:doneplatform:doneb:error:api-validation"
+            - "urn:doneplatform:doneb:error:system-validation"
+            - "urn:doneplatform:doneb:error:technical"
+            - "urn:doneplatform:doneb:error:authentication"
+          example: "urn:doneplatform:doneb:error:api-validation"
+        title:
+          type: string
+          description: Human-readable error title
+          example: "API - PositivePayIssues - Validation failed"
+        status:
+          type: integer
+          description: HTTP status code
+          enum: [400, 401, 422, 503]
+          example: 400
+        details:
+          type: array
+          description: Array of specific error details
+          items:
+            $ref: '#/components/schemas/FISErrorDetail'
+          minItems: 1
+        instance:
+          type: string
+          description: API endpoint where error occurred
+          example: "/dev/payment"
+
+# ═══════════════════════════════════════════════════════════
+# EXTERNAL DOCS
+# ═══════════════════════════════════════════════════════════
+
+externalDocs:
+  description: Full API Documentation & Architecture

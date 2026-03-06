@@ -1,0 +1,50 @@
+%% POC Payment FIS - Architecture Diagrams
+%% Render at https://mermaid.live or any Mermaid-compatible viewer
+
+%% ─────────────────────────────────────────────
+%% 1. System Overview
+%% ─────────────────────────────────────────────
+
+flowchart TD
+    Client([Client]) -->|POST /dev/payment| PL[Payment Lambda]
+
+    PL --> ENC{encryption?}
+
+    ENC -->|true| TL[Token Lambda]
+    ENC -->|false| OA1[OAuth\n/oauth/token]
+
+    TL -->|1 - GET OAuth token| OA2[OAuth\n/oauth/token]
+    OA2 -->|access_token| TL
+    TL -->|2 - Sign payload HS256| JOSE[JOSE SignJWT]
+    JOSE -->|encryptedPayload| TL
+    TL -->|3 - POST Bearer + encryptedPayload| MB[Mock Backend\nFastify]
+
+    OA1 -->|access_token| PL
+    PL -->|POST Bearer + plain payload| MB
+
+    MB --> AUTH{Bearer\nValid?}
+    AUTH -->|no| ERR401[401 Unauthorized]
+    AUTH -->|yes| TYPE{Encrypted\nPayload?}
+
+    TYPE -->|yes| JV[JOSE jwtVerify\ndecrypt payload]
+    TYPE -->|no| PROC[Process Payment]
+    JV --> PROC
+
+    PROC -->|transactionId + status| MB
+    MB -->|200 OK| Client
+
+    subgraph Lambda Layer
+        PL
+        TL
+        JOSE
+    end
+
+    subgraph Mock Backend - Fastify :4000
+        OA1
+        OA2
+        MB
+        AUTH
+        TYPE
+        JV
+        PROC
+    end

@@ -1,0 +1,30 @@
+{
+  "name": "poc-payment-fis",
+  "version": "2.0.0",
+  "description": "FIS-compliant Payment Processing POC with TypeScript and JOSE Encryption",
+  "scripts": {
+    "build": "npx tsc",
+    "dev": "npx tsc && serverless offline start",
+    "deploy:dev": "npx tsc && serverless deploy --stage dev",
+    "deploy:prod": "npx tsc && serverless deploy --stage prod",
+    "test": "jest",
+    "test:watch": "jest --watch"
+  },
+  "dependencies": {
+    "axios": "^1.6.0",
+    "dotenv": "^17.3.1",
+    "jose": "^5.2.0",
+    "winston": "^3.19.0",
+    "zod": "^3.22.4"
+  },
+  "devDependencies": {
+    "@types/aws-lambda": "^8.10.130",
+    "@types/jest": "^29.5.14",
+    "@types/node": "^20.11.0",
+    "esbuild": "^0.27.3",
+    "jest": "^29.7.0",
+    "serverless-offline": "^13.3.0",
+    "ts-jest": "^29.4.6",
+    "typescript": "^5.3.3"
+  }
+}
