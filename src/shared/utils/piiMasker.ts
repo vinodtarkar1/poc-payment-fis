@@ -2,25 +2,11 @@
  * PII Masking Utility
  * Masks sensitive data in logs to comply with data privacy regulations
  */
-import { createLogger, format, transports } from 'winston';
+import { Logger } from '@aws-lambda-powertools/logger';
 
-const { combine, timestamp, printf, colorize, errors } = format;
-
-const logFormat = printf(({ level, message, timestamp, ...meta }) => {
-  const metaStr = Object.keys(meta).length ? ` ${JSON.stringify(meta)}` : '';
-  return `${timestamp} [${level.toUpperCase()}] ${message}${metaStr}`;
-});
-
-const winstonLogger = createLogger({
-  level: process.env.LOG_LEVEL || 'info',
-  format: combine(
-    timestamp({ format: 'YYYY-MM-DD HH:mm:ss' }),
-    errors({ stack: true }),
-    process.env.NODE_ENV === 'development'
-      ? combine(colorize(), logFormat)
-      : format.json()
-  ),
-  transports: [new transports.Console()]
+const powertoolsLogger = new Logger({
+  serviceName: process.env.POWERTOOLS_SERVICE_NAME || 'poc-payment-fis',
+  logLevel: (process.env.LOG_LEVEL as any) || 'INFO',
 });
 
 // List of PII fields to mask
@@ -178,18 +164,18 @@ export const maskPII = <T>(data: T): T => {
  */
 export const safeLog = {
   info: (message: string, data?: any) => {
-    winstonLogger.info(message, data ? maskPII(data) : undefined);
+    powertoolsLogger.info(message, data ? maskPII(data) : undefined);
   },
 
   error: (message: string, data?: any) => {
-    winstonLogger.error(message, data ? maskPII(data) : undefined);
+    powertoolsLogger.error(message, data ? maskPII(data) : undefined);
   },
 
   warn: (message: string, data?: any) => {
-    winstonLogger.warn(message, data ? maskPII(data) : undefined);
+    powertoolsLogger.warn(message, data ? maskPII(data) : undefined);
   },
 
   debug: (message: string, data?: any) => {
-    winstonLogger.debug(message, data ? maskPII(data) : undefined);
+    powertoolsLogger.debug(message, data ? maskPII(data) : undefined);
   }
 };

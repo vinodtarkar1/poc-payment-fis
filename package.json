@@ -11,6 +11,7 @@
     "test:watch": "jest --watch"
   },
   "dependencies": {
+    "@aws-lambda-powertools/logger": "^2.31.0",
     "axios": "^1.6.0",
     "dotenv": "^17.3.1",
     "jose": "^5.2.0",

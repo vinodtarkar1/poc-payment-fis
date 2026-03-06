@@ -7,8 +7,8 @@ import { createLogger, format, transports } from 'winston';
 const { combine, timestamp, printf, colorize, errors } = format;
 
 const logFormat = printf(({ level, message, timestamp, ...meta }) => {
-  const metaStr = Object.keys(meta).length ? ` ${JSON.stringify(meta)}` : '';
-  return `${timestamp} [${level.toUpperCase()}] ${message}${metaStr}`;
+  const metaStr = Object.keys(meta).length ? ` ${JSON.stringify(meta, null, 0)}` : '';
+  return `${timestamp} [WINSTON] [${level.toUpperCase()}] ${message}${metaStr}`;
 });
 
 export const winstonLogger = createLogger({
@@ -17,7 +17,7 @@ export const winstonLogger = createLogger({
     timestamp({ format: 'YYYY-MM-DD HH:mm:ss' }),
     errors({ stack: true }),
     process.env.NODE_ENV === 'development'
-      ? combine(colorize(), logFormat)
+      ? combine(logFormat, colorize({ all: true }))
       : format.json()
   ),
   transports: [new transports.Console()]

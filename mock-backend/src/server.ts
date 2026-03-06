@@ -10,7 +10,23 @@ import resourceRoutes from './routes/resources';
 import { setupErrorHandler } from './utils/errorHandler';
 import { winstonLogger } from './utils/piiMasker';
 
-const fastify = Fastify({ logger: true });
+const isDev = process.env.NODE_ENV === 'development';
+
+const fastify = Fastify({
+  logger: isDev
+    ? {
+        transport: {
+          target: 'pino-pretty',
+          options: {
+            colorize: true,
+            translateTime: 'SYS:yyyy-mm-dd HH:MM:ss',
+            ignore: 'pid,hostname',
+            messageFormat: '[FASTIFY] {msg}'
+          }
+        }
+      }
+    : true
+});
 
 // ═══════════════════════════════════════════
 // Swagger Setup
